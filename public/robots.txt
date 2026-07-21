@@ -1,0 +1,8 @@
+User-agent: *
+Allow: /
+
+# Prevent crawlers from indexing internal secure redirect endpoints
+Disallow: /go?
+
+# Point to your auto-generated sitemap
+Sitemap: https://devtiers.vercel.com/sitemap-index.xml
