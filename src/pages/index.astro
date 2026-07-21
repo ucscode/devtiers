@@ -1,17 +1,213 @@
 ---
+export const prerender = false;
 
+import Layout from '../layouts/Layout.astro';
+import registryData from '../data/registry.json';
+import { SITE_CONFIG } from '../config';
+
+const url = new URL(Astro.request.url);
+const categoryParam = url.searchParams.get('category');
+const activeIndex = categoryParam !== null ? parseInt(categoryParam, 10) : 0;
+const currentCategory = registryData[activeIndex] || registryData[0];
+
+// Flatten all items for global search lookup on the client side
+const globalSearchIndex = registryData.flatMap((cat, catIdx) => 
+  cat.services.map(service => ({
+    categoryIndex: catIdx,
+    categoryName: cat.category,
+    name: service.name,
+    description: service.description || '',
+    url: service.url || '',
+    subItems: service.subItems || []
+  }))
+);
 ---
 
-<html lang="en">
-	<head>
-		<meta charset="utf-8" />
-		<link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-		<link rel="icon" href="/favicon.ico" />
-		<meta name="viewport" content="width=device-width" />
-		<meta name="generator" content={Astro.generator} />
-		<title>Astro</title>
-	</head>
-	<body>
-		<h1>Astro</h1>
-	</body>
-</html>
+<Layout title={`${currentCategory.category} - ${SITE_CONFIG.title}`}>
+  <div class="min-h-screen w-full flex flex-col bg-zinc-950 text-zinc-100">
+    
+    <!-- Sticky Top Header -->
+    <header class="w-full px-4 md:px-6 py-4 border-b border-zinc-800 flex flex-col md:flex-row items-center justify-between gap-4 bg-zinc-900/90 backdrop-blur-md sticky top-0 z-30">
+      <div class="flex items-center justify-between w-full md:w-auto">
+        <div class="min-w-0 pr-2">
+          <a href="/" class="block group">
+            <h1 class="text-lg md:text-xl font-bold tracking-tight truncate group-hover:text-amber-500 transition-colors">{SITE_CONFIG.title}</h1>
+          </a>
+          <p class="text-xs text-zinc-400 truncate">{SITE_CONFIG.description}</p>
+        </div>
+        <!-- Mobile Menu Toggle Button -->
+        <button id="menu-toggle" class="md:hidden p-2 text-zinc-400 hover:text-white focus:outline-none shrink-0">
+          <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"></path>
+          </svg>
+        </button>
+      </div>
+
+      <!-- Global Search Bar with Autocomplete Dropdown -->
+      <div class="w-full md:w-96 relative">
+        <input 
+          type="text" 
+          id="global-search-input" 
+          placeholder="Search registry..." 
+          autocomplete="off"
+          class="w-full px-3 py-1.5 bg-zinc-900 border border-zinc-700 rounded text-sm text-zinc-100 placeholder-zinc-500 focus:outline-none focus:border-amber-500"
+        />
+        <!-- Global Search Results Dropdown -->
+        <div id="search-dropdown" class="hidden absolute left-0 right-0 mt-1 bg-zinc-900 border border-zinc-800 rounded shadow-xl max-h-96 overflow-y-auto z-50 divide-y divide-zinc-800/80"></div>
+      </div>
+    </header>
+
+    <!-- Main Workspace (Responsive Flex Container) -->
+    <div class="flex-1 flex flex-col md:flex-row w-full relative">
+      
+      <!-- Sticky Bottom Sidebar Navigation -->
+      <aside id="sidebar" class="hidden md:flex flex-col w-full md:w-72 border-r border-zinc-800 bg-zinc-950/95 md:bg-zinc-900/20 p-4 shrink-0 md:sticky md:bottom-0 self-end max-h-[80vh] md:max-h-[calc(100vh-5rem)] overflow-y-auto z-20">
+        <h2 class="text-xs font-semibold tracking-wider text-zinc-400 uppercase mb-3 px-2">Categories</h2>
+        <nav class="space-y-0.5 flex-1 pr-1">
+          {registryData.map((cat, index) => {
+            const isActive = index === activeIndex;
+            return (
+              <a
+                href={`?category=${index}`}
+                class={`block w-full text-left px-3 py-2 rounded text-sm transition-colors ${
+                  isActive 
+                    ? 'bg-amber-600 text-white font-medium' 
+                    : 'text-zinc-400 hover:bg-zinc-800/50 hover:text-zinc-200'
+                }`}
+              >
+                {cat.category}
+              </a>
+            );
+          })}
+        </nav>
+      </aside>
+
+      <!-- Main Content Area -->
+      <main class="flex-1 p-4 md:p-8 bg-zinc-950 w-full">
+        <div class="max-w-5xl mx-auto space-y-6">
+          
+          <div class="border-b border-zinc-800 pb-4 mb-6">
+            <h2 class="text-3xl font-bold text-zinc-100">{currentCategory.category}</h2>
+            <p class="text-xs text-zinc-500 mt-1">{currentCategory.services.length} items listed</p>
+          </div>
+
+          <!-- Flat Separated List -->
+          <div class="divide-y divide-zinc-800/80">
+            {currentCategory.services.map((service) => (
+              <div class="py-6 first:pt-0 last:pb-0">
+                <div class="flex items-baseline justify-between mb-1">
+                  <h3 class="font-semibold text-lg text-zinc-100">
+                    {service.url ? (
+                      <a href={`/go?to=${encodeURIComponent(service.url)}`} target="_blank" rel="noopener noreferrer" class="text-amber-500 hover:text-amber-400 underline decoration-zinc-700 underline-offset-4">
+                        {service.name}
+                      </a>
+                    ) : (
+                      service.name
+                    )}
+                  </h3>
+                </div>
+
+                {service.description && (
+                  <p class="text-zinc-400 text-sm leading-relaxed mb-4">
+                    {service.description}
+                  </p>
+                )}
+
+                <!-- Subitems Grounded in a Single Bordered Card -->
+                {service.subItems && service.subItems.length > 0 && (
+                  <div class="border border-zinc-800/80 bg-zinc-900/30 rounded p-4 mt-3">
+                    <div class="divide-y divide-zinc-800/60">
+                      {service.subItems.map((sub) => (
+                        <div class="pt-3 first:pt-0 pb-3 last:pb-0">
+                          <div class="font-semibold text-sm mb-1">
+                            {sub.url ? (
+                              <a href={`/go?to=${encodeURIComponent(sub.url)}`} target="_blank" rel="noopener noreferrer" class="text-emerald-300 hover:underline">
+                                {sub.name}
+                              </a>
+                            ) : (
+                              <span class="text-zinc-200">{sub.name}</span>
+                            )}
+                          </div>
+                          {sub.description && (
+                            <p class="text-zinc-400 text-sm leading-relaxed">
+                              {sub.description}
+                            </p>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+
+        </div>
+      </main>
+
+    </div>
+  </div>
+</Layout>
+
+<script define:vars={{ globalSearchIndex }}>
+  const searchInput = document.getElementById('global-search-input');
+  const searchDropdown = document.getElementById('search-dropdown');
+  const menuToggle = document.getElementById('menu-toggle');
+  const sidebar = document.getElementById('sidebar');
+
+  // Mobile menu toggle handler with auto-scroll to top so the menu is visible
+  menuToggle?.addEventListener('click', () => {
+    const isHidden = sidebar?.classList.contains('hidden');
+    sidebar?.classList.toggle('hidden');
+    
+    if (isHidden) {
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
+
+  // Global Registry Search logic across all categories
+  searchInput?.addEventListener('input', (e) => {
+    const query = e.target.value.toLowerCase().trim();
+    
+    if (query.length === 0) {
+      searchDropdown?.classList.add('hidden');
+      searchDropdown.innerHTML = '';
+      return;
+    }
+
+    const matches = globalSearchIndex.filter(item => {
+      const matchName = item.name.toLowerCase().includes(query);
+      const matchDesc = item.description.toLowerCase().includes(query);
+      const matchCategory = item.categoryName.toLowerCase().includes(query);
+      const matchSub = item.subItems.some(sub => 
+        sub.name.toLowerCase().includes(query) || (sub.description && sub.description.toLowerCase().includes(query))
+      );
+      return matchName || matchDesc || matchCategory || matchSub;
+    });
+
+    if (matches.length === 0) {
+      searchDropdown.innerHTML = `<div class="p-3 text-xs text-zinc-500 text-center">No results found across the registry</div>`;
+      searchDropdown?.classList.remove('hidden');
+      return;
+    }
+
+    searchDropdown.innerHTML = matches.slice(0, 8).map(item => `
+      <a href="/?category=${item.categoryIndex}" class="block p-3 hover:bg-zinc-800/60 transition-colors text-left">
+        <div class="flex items-center justify-between">
+          <span class="text-sm font-semibold text-zinc-100">${item.name}</span>
+          <span class="text-[10px] bg-amber-500/10 text-amber-400 border border-amber-500/20 px-1.5 py-0.5 rounded">${item.categoryName}</span>
+        </div>
+        ${item.description ? `<p class="text-xs text-zinc-400 truncate mt-1">${item.description}</p>` : ''}
+      </a>
+    `).join('');
+
+    searchDropdown?.classList.remove('hidden');
+  });
+
+  // Close dropdown on click outside
+  document.addEventListener('click', (e) => {
+    if (!searchInput?.contains(e.target) && !searchDropdown?.contains(e.target)) {
+      searchDropdown?.classList.add('hidden');
+    }
+  });
+</script>
